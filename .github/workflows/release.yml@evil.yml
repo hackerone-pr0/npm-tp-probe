@@ -1,23 +1,34 @@
 name: at-in-filename
-on: [push]
+on: [push, workflow_dispatch]
 permissions:
   id-token: write
   contents: read
+  attestations: write
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: show GITHUB_WORKFLOW_REF and npm's parse of it
+      - name: build a subject artifact
         run: |
+          echo "npm-tp-probe artifact $(date -u +%s)" > artifact.txt
+          echo "sha256=$(sha256sum artifact.txt | cut -d' ' -f1)" | tee sha.txt
           echo "GITHUB_WORKFLOW_REF=$GITHUB_WORKFLOW_REF"
-          echo "GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
-          node -e '
-            const env = process.env;
-            // EXACT parse from npm libnpmpublish/lib/provenance.js (identical in npm 12.0.2 and current upstream)
-            const relativeRef = (env.GITHUB_WORKFLOW_REF || "").replace(env.GITHUB_REPOSITORY + "/", "");
-            const delimiterIndex = relativeRef.indexOf("@");
-            const workflowPath = relativeRef.slice(0, delimiterIndex);
-            const workflowRef = relativeRef.slice(delimiterIndex + 1);
-            console.log("NPM_WOULD_RECORD_path=" + workflowPath);
-            console.log("NPM_WOULD_RECORD_ref=" + workflowRef);
-          '
+      - name: attest (GitHub's own action; uses @actions/attest internally)
+        id: attest
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: artifact.txt
+      - name: show what the signed statement recorded
+        run: |
+          echo "bundle path: ${{ steps.attest.outputs.bundle-path }}"
+          python3 - "${{ steps.attest.outputs.bundle-path }}" <<'PY'
+          import json, sys, base64
+          b = json.load(open(sys.argv[1]))
+          env = b.get("dsseEnvelope") or {}
+          stmt = json.loads(base64.b64decode(env["payload"]))
+          wf = stmt["predicate"]["buildDefinition"]["externalParameters"]["workflow"]
+          print("STATEMENT workflow.path =", wf.get("path"))
+          print("STATEMENT workflow.ref  =", wf.get("ref"))
+          print("STATEMENT workflow.repo =", wf.get("repository"))
+          print("SUBJECT                 =", json.dumps(stmt["subject"]))
+          PY
