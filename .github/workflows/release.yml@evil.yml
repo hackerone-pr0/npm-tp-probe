@@ -10,7 +10,7 @@ jobs:
     steps:
       - name: build a subject artifact
         run: |
-          printf 'npm-tp-probe deterministic subject v1\n' > artifact.txt
+          printf 'npm-tp-probe BRANCH subject v1\n' > artifact.txt
           echo "sha256=$(sha256sum artifact.txt | cut -d' ' -f1)" | tee sha.txt
           echo "GITHUB_WORKFLOW_REF=$GITHUB_WORKFLOW_REF"
       - name: attest (GitHub's own action; uses @actions/attest internally)
