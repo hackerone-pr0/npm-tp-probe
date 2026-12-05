@@ -1,0 +1,23 @@
+name: at-in-filename
+on: [push]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: show GITHUB_WORKFLOW_REF and npm's parse of it
+        run: |
+          echo "GITHUB_WORKFLOW_REF=$GITHUB_WORKFLOW_REF"
+          echo "GITHUB_REPOSITORY=$GITHUB_REPOSITORY"
+          node -e '
+            const env = process.env;
+            // EXACT parse from npm libnpmpublish/lib/provenance.js (identical in npm 12.0.2 and current upstream)
+            const relativeRef = (env.GITHUB_WORKFLOW_REF || "").replace(env.GITHUB_REPOSITORY + "/", "");
+            const delimiterIndex = relativeRef.indexOf("@");
+            const workflowPath = relativeRef.slice(0, delimiterIndex);
+            const workflowRef = relativeRef.slice(delimiterIndex + 1);
+            console.log("NPM_WOULD_RECORD_path=" + workflowPath);
+            console.log("NPM_WOULD_RECORD_ref=" + workflowRef);
+          '
